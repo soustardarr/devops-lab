@@ -1,0 +1,129 @@
+{
+  "title": "Notes API",
+  "uid": "notes-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": { "from": "now-2m", "to": "now" },
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Запросы к /notes",
+      "description": "Число запросов к /notes с момента старта приложения.",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "instant": true, "range": false,
+          "expr": "sum(http_requests_total{job=\"notes-api\",route=\"/notes\"})"
+        }
+      ],
+      "options": { "graphMode": "none", "textMode": "value" },
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Время ответа p95",
+      "description": "Оценка 95-го перцентиля длительности запросов к /notes с момента старта.",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "instant": true, "range": false,
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (http_request_duration_seconds_bucket{job=\"notes-api\",route=\"/notes\"}))"
+        }
+      ],
+      "options": { "graphMode": "none", "textMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 1, "color": { "mode": "fixed", "fixedColor": "orange" } }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Запросы в работе",
+      "description": "Одновременные запросы в момент последнего сбора метрик.",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "instant": true, "range": false,
+          "expr": "sum(http_requests_in_progress{job=\"notes-api\"})"
+        }
+      ],
+      "options": { "graphMode": "none", "textMode": "value" },
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "purple" } }, "overrides": [] }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Создано заметок",
+      "description": "Успешные записи с момента старта. Это счётчик операций, а не размер базы.",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "instant": true, "range": false,
+          "expr": "sum(notes_created_total{job=\"notes-api\"})"
+        }
+      ],
+      "options": { "graphMode": "none", "textMode": "value" },
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "green" } }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Нагрузка по методам",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "legendFormat": "{{method}}", "range": true,
+          "expr": "sum by (method) (rate(http_requests_total{job=\"notes-api\",route=\"/notes\"}[30s]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "min": 0, "custom": { "fillOpacity": 14, "lineWidth": 2 } },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Время ответа за последние 30 секунд",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "refId": "A", "legendFormat": "p50", "range": true,
+          "expr": "1000 * histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"notes-api\",route=\"/notes\"}[30s])))"
+        },
+        {
+          "refId": "B", "legendFormat": "p95", "range": true,
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"notes-api\",route=\"/notes\"}[30s])))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "min": 0, "custom": { "fillOpacity": 9, "lineWidth": 2 } },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Запросы к /notes в Loki",
+      "description": "Раскройте запись и найдите trace_id, чтобы проследить запрос в Jaeger.",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 11 },
+      "datasource": { "type": "loki", "uid": "logs" },
+      "targets": [
+        {
+          "refId": "A", "queryType": "range", "maxLines": 50,
+          "expr": "{service_name=\"notes-api\"} |= \"/notes\""
+        }
+      ],
+      "options": { "showTime": true, "showLabels": false, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }
+    }
+  ]
+}

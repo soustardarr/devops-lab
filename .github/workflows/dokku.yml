@@ -1,0 +1,67 @@
+name: Dokku
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: dokku-notes-main
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Проверить источник деплоя
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Разрешить проверенный коммит main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+          SELF_HOSTED: ${{ vars.DOKKU_SELF_HOSTED == 'true' }}
+        run: |
+          set -euo pipefail
+          deny() { echo "::error::$1" >&2; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main ]] || deny "Для деплоя выберите main."
+          [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+            deny "Недопустимый тип события."
+          if [[ "$SELF_HOSTED" == true && "$PRIVATE_REPO" != true ]]; then
+            deny "Личный runner предназначен только для закрытого репозитория."
+          fi
+          api="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] ||
+            deny "Запускайте деплой для последнего коммита main."
+          caller=$(gh api "$api/actions/runs/$GITHUB_RUN_ID" --jq .path)
+          # В ci.yml порядок гарантируют needs. Отдельный ручной запуск
+          # допускается только после успешного CI на том же коммите.
+          if [[ "$caller" != .github/workflows/ci.yml ]]; then
+            [[ "$caller" == .github/workflows/dokku.yml && "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+              deny "Неизвестный источник деплоя."
+            gh api "$api/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&status=success" |
+              jq -e --arg sha "$GITHUB_SHA" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' ||
+              deny "Нужен успешный CI после push этого коммита в main."
+          fi
+
+  deploy:
+    needs: gate
+    name: Git push в Dokku и проверка API
+    runs-on: ${{ fromJSON(vars.DOKKU_SELF_HOSTED == 'true' && '["self-hosted","linux","dokku-lab"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Установить Dokku на временную ВМ
+        if: runner.environment == 'github-hosted'
+        run: sudo bash dokku/setup.sh --temporary
+      - name: Развернуть и проверить заметки
+        env:
+          VM_TYPE: ${{ runner.environment }}
+        run: bash dokku/deploy.sh

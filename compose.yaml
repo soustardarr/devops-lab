@@ -1,0 +1,72 @@
+name: notes-otel
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: notes
+      POSTGRES_USER: notes
+      POSTGRES_PASSWORD: ${NOTES_DB_PASSWORD:?Generate NOTES_DB_PASSWORD as in observability/README.md}
+    volumes:
+      - notes-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "notes", "-d", "notes", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgresql://notes:${NOTES_DB_PASSWORD}@db:5432/notes
+      OTEL_SERVICE_NAME: notes-api
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://loki:3100/otlp/v1/logs
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      db:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+      loki:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/local-config.yaml", "-log.level=warn", "-reporting.enabled=false"]
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"
+
+  grafana:
+    image: grafana/grafana:12.4.17
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${NOTES_GRAFANA_PASSWORD:?Generate NOTES_GRAFANA_PASSWORD as in observability/README.md}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/notes/dashboards/overview.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/notes/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  notes-data:

@@ -1,0 +1,10 @@
+replicas: 2
+image: docker.io/library/notes-lab:demo
+database:
+  instances: 2
+  image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+  size: 1Gi
+backup:
+  schedule: "0 2 * * *"
+  size: 1Gi
+  keepDays: 7

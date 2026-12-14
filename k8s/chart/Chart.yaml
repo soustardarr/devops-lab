@@ -1,0 +1,6 @@
+apiVersion: v2
+name: notes
+description: Два экземпляра API с кластером PostgreSQL и проверяемыми копиями
+type: application
+version: 1.0.0
+appVersion: "1.0"

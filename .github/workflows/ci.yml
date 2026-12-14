@@ -1,0 +1,99 @@
+name: DevOps · проверка и деплой
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      demo_leak:
+        description: "Показать блокировку сборки на вымышленном токене"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Gitleaks · поиск секретов
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Установить Gitleaks на runner и проверить SHA-256
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            -o gitleaks.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+
+      - name: Убедиться, что сканер распознаёт тестовую строку
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sample"
+          printf 'token=ghp_%s\n' "$(openssl rand -hex 18)" > "$RUNNER_TEMP/sample/demo.txt"
+          rc=0
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --redact=100 --exit-code=42 "$RUNNER_TEMP/sample" || rc=$?
+          test "$rc" -eq 42
+          echo "Gitleaks нашёл вымышленный токен в отдельной временной папке." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Демо только на временной машине GitHub
+        if: github.event_name == 'workflow_dispatch' && inputs.demo_leak
+        shell: bash
+        run: |
+          printf 'token=ghp_%s\n' "$(openssl rand -hex 18)" > demo.txt
+          git add -- demo.txt
+          git -c user.name=Demo -c user.email=demo@example.org commit -m "Локальный демопример"
+
+      - name: Проверить историю текущей ветки
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --log-opts="HEAD" --redact=100 --exit-code=1 --no-banner .
+          echo "В доступной истории HEAD Gitleaks не нашёл секретов. Разрешена сборка." >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Тесты и сборка Notes API
+    needs: security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s tests -v
+      - name: Собрать Docker-образ и проверить HTTP
+        run: |
+          set -euo pipefail
+          docker build -t notes-api:ci .
+          docker run -d --name notes-api -p 127.0.0.1:8080:8080 notes-api:ci
+          trap 'docker logs notes-api; docker rm -f notes-api' EXIT
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/readyz | jq -e '.status == "ready"'
+          curl -fsS -H 'Content-Type: application/json' --data '{"text":"demo"}' http://127.0.0.1:8080/notes | jq -e '.id == 1'
+          curl -fsS http://127.0.0.1:8080/metrics | grep '^notes_created_total 1\.0'
+          echo 'Приложение готово. Заметка сохранена, счётчик увеличился до 1.' >> "$GITHUB_STEP_SUMMARY"
+
+  observability:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/observability.yml
+
+  kubernetes:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/k3s.yml
+
+  dokku:
+    needs: [security, build]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dokku.yml

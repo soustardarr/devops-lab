@@ -1,0 +1,22 @@
+name: k3s и CloudNativePG
+
+"on":
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  cluster:
+    name: Две копии API, реплика PostgreSQL и восстановление
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Проверить Helm chart
+        run: helm lint --strict k8s/chart
+      - name: Развернуть и проверить стенд
+        run: bash k8s/demo.sh

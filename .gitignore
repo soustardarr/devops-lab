@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+.venv/
+__pycache__/
+*.pyc
+*.dump
+*.sql
+*.log
+evidence/
