@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Для чистой учебной VM. Существующий kubectl-контекст не используется.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -sm)" == "Linux x86_64" ]] || {
@@ -33,8 +32,6 @@ if ! sudo test -e /etc/rancher/k3s/k3s.yaml; then
     download 'https://raw.githubusercontent.com/k3s-io/k3s/v1.37.3%2Bk3s1/install.sh' install.sh \
         ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
     sudo install -m 755 "$work/k3s" /usr/local/bin/k3s
-    # Отдельные диапазоны для pod и сервисов. CoreDNS не должен обращаться
-    # к loopback-резолверу Ubuntu из собственного сетевого пространства.
     dns=()
     if [[ -s /run/systemd/resolve/resolv.conf ]]; then
         dns+=(--resolv-conf=/run/systemd/resolve/resolv.conf)
@@ -68,8 +65,6 @@ run="$(date +%s)-$RANDOM"
 image="docker.io/library/notes-lab:$run"
 docker build -t "$image" .
 docker save "$image" | sudo /usr/local/bin/k3s ctr images import -
-# local-path создаст отдельный том для копий при первом запуске задания.
-# Поэтому готовность API и БД проверяем отдельно от PVC.
 helm upgrade --install notes k8s/chart --namespace notes --create-namespace --set-string image="$image"
 lab wait cluster.postgresql.cnpg.io/notes-db --for=condition=Ready --timeout=420s
 lab wait cluster.postgresql.cnpg.io/notes-db --for=jsonpath='{.status.readyInstances}'=2 --timeout=180s

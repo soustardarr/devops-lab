@@ -1,4 +1,3 @@
-"""One connection per request. PostgreSQL in the cluster, SQLite for a single VM."""
 import os
 import sqlite3
 import threading
@@ -26,7 +25,6 @@ class Notes:
         with self._lock:
             if self._initialized:
                 return
-            # A PostgreSQL advisory lock serializes schema creation across pods.
             if self.url:
                 db.execute("SELECT pg_advisory_xact_lock(8467532)")
             key = "BIGSERIAL" if self.url else "INTEGER"

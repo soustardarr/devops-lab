@@ -1,6 +1,9 @@
 name: Dokku
 on:
   workflow_call:
+    secrets:
+      DOKKU_RUNNER_REGISTRATION:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -16,6 +19,9 @@ jobs:
     name: Проверить источник деплоя
     runs-on: ubuntu-24.04
     timeout-minutes: 3
+    outputs:
+      ephemeral: ${{ steps.mode.outputs.ephemeral }}
+      label: ${{ steps.mode.outputs.label }}
     steps:
       - name: Разрешить проверенный коммит main
         env:
@@ -35,8 +41,6 @@ jobs:
           [[ "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] ||
             deny "Запускайте деплой для последнего коммита main."
           caller=$(gh api "$api/actions/runs/$GITHUB_RUN_ID" --jq .path)
-          # В ci.yml порядок гарантируют needs. Отдельный ручной запуск
-          # допускается только после успешного CI на том же коммите.
           if [[ "$caller" != .github/workflows/ci.yml ]]; then
             [[ "$caller" == .github/workflows/dokku.yml && "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
               deny "Неизвестный источник деплоя."
@@ -45,15 +49,48 @@ jobs:
               deny "Нужен успешный CI после push этого коммита в main."
           fi
 
+      - id: mode
+        name: Выбрать режим запуска
+        env:
+          REGISTRATION: ${{ secrets.DOKKU_RUNNER_REGISTRATION }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          echo "label=notes-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          if [[ -n "$REGISTRATION" ]]; then
+            [[ "$PRIVATE_REPO" == true ]]
+            echo 'ephemeral=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ephemeral=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  machine:
+    name: Ubuntu и одноразовый runner
+    needs: gate
+    if: needs.gate.outputs.ephemeral == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sudo bash dokku/setup.sh
+      - name: Зарегистрировать runner до завершения одного задания
+        env:
+          REGISTRATION: ${{ secrets.DOKKU_RUNNER_REGISTRATION }}
+          RUNNER_LABEL: ${{ needs.gate.outputs.label }}
+        run: bash dokku/ephemeral.sh
+
   deploy:
     needs: gate
     name: Git push в Dokku и проверка API
-    runs-on: ${{ fromJSON(vars.DOKKU_SELF_HOSTED == 'true' && '["self-hosted","linux","dokku-lab"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ needs.gate.outputs.ephemeral == 'true' && needs.gate.outputs.label || fromJSON(vars.DOKKU_SELF_HOSTED == 'true' && '["self-hosted","linux","dokku-lab"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -65,3 +102,10 @@ jobs:
         env:
           VM_TYPE: ${{ runner.environment }}
         run: bash dokku/deploy.sh
+      - name: Диагностика временной ВМ
+        if: failure() && runner.environment == 'github-hosted'
+        run: |
+          systemctl is-active docker ssh nginx || true
+          sudo nginx -t || true
+          sudo dokku ps:report notes || true
+          sudo dokku ports:report notes || true

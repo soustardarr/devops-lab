@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Однократная установка на чистой ВМ. Запускать через sudo.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Требуется sudo" >&2; exit 1; }
-# shellcheck source=/dev/null
 source /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || { echo "Нужна Ubuntu 24.04" >&2; exit 1; }
 if command -v dokku >/dev/null; then
@@ -35,7 +33,6 @@ DOKKU_TAG="$version" DOKKU_SKIP_KEY_FILE=true DOKKU_KEY_FILE=/dev/null \
   DOKKU_VHOST_ENABLE=true DOKKU_HOSTNAME=lab.test \
   DOKKU_NO_INSTALL_RECOMMENDS=--no-install-recommends bash "$bootstrap"
 
-# Приватный ключ создаёт сам runner. Эталонный ключ сервера берём локально.
 cd /
 sudo -u "$account" -H bash -eu <<'KEYS'
 umask 077

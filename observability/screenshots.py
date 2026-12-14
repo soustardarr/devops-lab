@@ -1,4 +1,3 @@
-"""Optional CI evidence from Chrome and ChromeDriver on the Ubuntu runner."""
 import base64
 import json
 import os
@@ -27,7 +26,7 @@ def capture(session, name, url, marker):
         return marker in body
 
     wait_for(name, loaded, timeout=30)
-    time.sleep(3)  # allow asynchronous chart rendering after the first visible data
+    time.sleep(3)
     (OUT / f"{name}.png").write_bytes(base64.b64decode(driver(session + "/screenshot")))
 
 

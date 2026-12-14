@@ -1,4 +1,3 @@
-"""Локальная проверка правил деплоя и HTTP без регистрации ВМ и доступа к GitHub."""
 import os
 import re
 import subprocess

@@ -1,4 +1,3 @@
-"""WSGI entrypoint: low-cardinality metrics and correlated logs and traces."""
 import json
 import os
 import time
@@ -60,7 +59,6 @@ def app(env, start_response):
             else:
                 status, data = handle(method, path, env)
         except Exception as exc:
-            # Never include SQL strings, note contents or connection strings in telemetry.
             span.set_attribute("error.type", type(exc).__name__)
             status, data = 500, {"error": "Internal server error"}
 

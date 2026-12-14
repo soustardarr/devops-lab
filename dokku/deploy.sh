@@ -8,7 +8,6 @@ ssh_cmd=(ssh -F /dev/null -i "$HOME/.ssh/dokku_ed25519" -o BatchMode=yes -o Iden
   -o "UserKnownHostsFile=$HOME/.ssh/dokku_known_hosts")
 printf -v GIT_SSH_COMMAND '%q ' "${ssh_cmd[@]}"
 export GIT_SSH_COMMAND
-# Без --force. Повторный запуск для того же SHA проверяет уже работающую версию.
 git push dokku@127.0.0.1:notes HEAD:refs/heads/main
 deployed=$("${ssh_cmd[@]}" dokku@127.0.0.1 config:get notes GIT_REV)
 [[ "$deployed" == "$GITHUB_SHA" ]] || fail "SHA в Dokku не совпал"

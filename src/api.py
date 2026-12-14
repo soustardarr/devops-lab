@@ -1,4 +1,3 @@
-"""HTTP handlers independent of the server and telemetry backends."""
 import json
 from .store import Notes, StoreUnavailable
 

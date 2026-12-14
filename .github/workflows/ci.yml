@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -65,10 +65,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s tests -v
+      - run: python3 -B dokku/check.py
       - name: Собрать Docker-образ и проверить HTTP
         run: |
           set -euo pipefail
@@ -97,3 +98,5 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/dokku.yml
+    secrets:
+      DOKKU_RUNNER_REGISTRATION: ${{ secrets.DOKKU_RUNNER_REGISTRATION }}

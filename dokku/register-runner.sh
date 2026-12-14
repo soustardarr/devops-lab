@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Запускать один раз после setup.sh, только на выделенной ВМ.
 set -euo pipefail
 if [[ $EUID -ne 0 || ! ${1:-} =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$ ]]; then
   echo "Запуск: sudo bash dokku/register-runner.sh OWNER/REPO" >&2
@@ -18,7 +17,6 @@ case "$(uname -m)" in
   aarch64) arch=arm64 ;;
   *) echo "Ожидается x64 или arm64" >&2; exit 1 ;;
 esac
-# GitHub публикует контрольные суммы в метаданных релиза.
 release=$(curl -fsSL --retry 3 https://api.github.com/repos/actions/runner/releases/latest)
 asset=$(jq -ce --arg arch "$arch" '.assets[] | select(.name | startswith("actions-runner-linux-" + $arch + "-") and endswith(".tar.gz"))' <<<"$release")
 digest=$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' <<<"$asset")
@@ -31,7 +29,6 @@ curl -fsSL --retry 3 "$url" -o "$archive"
 echo "$digest  $archive" | sha256sum -c -
 tar -xzf "$archive"
 
-# Токен регистрации передаётся только процессу конфигурации, без записи в историю.
 read -rs -p "Одноразовый токен регистрации runner из GitHub: " token </dev/tty
 echo
 ACTIONS_RUNNER_INPUT_TOKEN="${token:?Нужен токен}" ./config.sh --unattended \

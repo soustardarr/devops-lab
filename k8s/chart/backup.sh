@@ -6,8 +6,6 @@ archive="/backups/notes-$(date -u +%Y%m%dT%H%M%SZ)-$HOSTNAME.dump"
 tmp="$(mktemp -d /scratch/pg.XXXXXX)"
 trap 'rm -f "$archive.part"' EXIT
 
-# CI передаёт контрольную строку в разовое задание. Ежедневная копия
-# не зависит от того, доступна ли читающая реплика.
 if [ -n "${EXPECTED_NOTE:-}" ]; then
     for attempt in $(seq 1 30); do
         replicated="$(PGHOST="$REPLICA_HOST" psql -XAtq -v ON_ERROR_STOP=1 -v note="$EXPECTED_NOTE" <<'SQL' || true
@@ -23,7 +21,6 @@ fi
 
 pg_dump --format=custom --no-privileges --file="$archive.part"
 
-# Все последующие команды работают с отдельным сервером без сети.
 unset PGPASSWORD
 export PGHOST="$tmp" PGUSER=postgres PGDATABASE=postgres
 initdb -D "$tmp/data" -U postgres --no-locale -E UTF8 --auth-local=trust --auth-host=reject >/dev/null

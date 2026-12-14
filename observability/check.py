@@ -1,4 +1,3 @@
-"""Exercise the API, read the provisioned dashboard and correlate one POST end to end."""
 import json
 import math
 import os
@@ -46,7 +45,6 @@ def wait_for(description, check, timeout=90):
 def traffic():
     for step in range(12):
         if step % 4 == 0:
-            # Inject W3C context so this run can never pass by matching a previous run.
             trace_id = secrets.token_hex(16)
             content = f"Demo {trace_id[:8]}"
             request = Request(API + "/notes", json.dumps({"text": content}).encode(), {
@@ -84,14 +82,13 @@ def metrics(dashboard):
 
 def main():
     for endpoint in [API + "/readyz", PROM + "/-/ready", LOKI + "/ready",
-                     JAEGER + "/api/services", GRAFANA + "/api/health"]:
+                     JAEGER + "/api/v3/services", GRAFANA + "/api/health"]:
         wait_for(endpoint, lambda: fetch(endpoint))
     dashboard = wait_for("Grafana: Notes API", lambda: read(
         GRAFANA + "/api/dashboards/uid/notes-overview")["dashboard"])
     trace_id = traffic()
     values = wait_for("Prometheus: четыре показателя дашборда", lambda: metrics(dashboard))
 
-    # Loki maps OTLP resource.service.name to service_name and keeps trace_id as metadata.
     query = '{service_name="notes-api"} |= "/notes" | trace_id="' + trace_id + '"'
     logs = wait_for("Loki: запись с тем же trace_id", lambda: read(
         LOKI + "/loki/api/v1/query_range", query=query, since="5m", limit=3
