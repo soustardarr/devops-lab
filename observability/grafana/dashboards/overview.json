@@ -113,14 +113,14 @@
     {
       "id": 7,
       "type": "logs",
-      "title": "Запросы к /notes в Loki",
+      "title": "Создание заметок в Loki",
       "description": "Раскройте запись и найдите trace_id, чтобы проследить запрос в Jaeger.",
       "gridPos": { "x": 0, "y": 14, "w": 24, "h": 11 },
       "datasource": { "type": "loki", "uid": "logs" },
       "targets": [
         {
           "refId": "A", "queryType": "range", "maxLines": 50,
-          "expr": "{service_name=\"notes-api\"} |= \"/notes\""
+          "expr": "{service_name=\"notes-api\"} |= \"/notes\" | http_request_method=\"POST\""
         }
       ],
       "options": { "showTime": true, "showLabels": false, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }

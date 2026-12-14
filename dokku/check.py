@@ -85,6 +85,8 @@ def test_http(tmp):
     (tmp / ".ssh").mkdir()
     for name in ("dokku_ed25519", "dokku_known_hosts"):
         (tmp / ".ssh" / name).touch()
+    key = tmp / ".ssh" / "dokku_ed25519"
+    key.chmod(0o644)
     summary = tmp / "summary.md"
     env = dict(HOME=str(tmp), TMPDIR=str(tmp), VM_TYPE="github-hosted",
                GITHUB_STEP_SUMMARY=str(summary))
@@ -94,6 +96,7 @@ def test_http(tmp):
         try:
             check(deploy, "Отказ до HTTP при несовпадении GIT_REV", False, DEPLOYED="def", **env)
             assert not visits
+            assert key.stat().st_mode & 0o777 == 0o600
             check(deploy, "Запись и чтение по HTTP", True, DEPLOYED="abc", **env)
             assert visits == [("GET", "/healthz", 200), ("GET", "/readyz", 200),
                               ("POST", "/notes", 201), ("GET", "/notes", 200)]

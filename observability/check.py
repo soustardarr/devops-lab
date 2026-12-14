@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -45,15 +46,14 @@ def wait_for(description, check, timeout=90):
 def traffic():
     for step in range(12):
         if step % 4 == 0:
-            trace_id = secrets.token_hex(16)
-            content = f"Demo {trace_id[:8]}"
+            content = f"Demo {secrets.token_hex(6)}"
             request = Request(API + "/notes", json.dumps({"text": content}).encode(), {
                 "Content-Type": "application/json",
-                "traceparent": f"00-{trace_id}-{secrets.token_hex(8)}-01",
             })
             with urlopen(request, timeout=5) as response:
-                if response.status != 201 or response.headers.get("X-Trace-Id") != trace_id:
-                    raise RuntimeError("POST /notes: ожидались 201 и исходный X-Trace-Id")
+                trace_id = response.headers.get("X-Trace-Id", "")
+                if response.status != 201 or not re.fullmatch(r"[a-f0-9]{32}", trace_id):
+                    raise RuntimeError("POST /notes: ожидались 201 и корректный X-Trace-Id")
                 note = json.load(response)
                 if note["text"] != content:
                     raise RuntimeError("Содержимое созданной заметки изменилось")
@@ -93,13 +93,22 @@ def main():
     logs = wait_for("Loki: запись с тем же trace_id", lambda: read(
         LOKI + "/loki/api/v1/query_range", query=query, since="5m", limit=3
     )["data"]["result"])
-    trace = wait_for("Jaeger: трасса POST", lambda: read(
-        JAEGER + "/api/traces/" + trace_id)["data"][0])
-    if (trace["traceID"].zfill(32) != trace_id or
-            not any(span["operationName"] == "POST /notes" and
-                    trace["processes"][span["processID"]]["serviceName"] == "notes-api"
-                    for span in trace["spans"])):
-        raise RuntimeError("Jaeger не вернул ожидаемый trace_id сервиса notes-api")
+    def complete_trace():
+        trace = read(JAEGER + "/api/traces/" + trace_id)["data"][0]
+        if trace["traceID"].zfill(32) != trace_id:
+            return None
+        spans = {s["operationName"]: s for s in trace["spans"]
+                 if trace["processes"][s["processID"]]["serviceName"] == "notes-api"}
+        root = spans["POST /notes"]
+        child = spans["notes.create"]
+        if root.get("references") or root.get("warnings") or child.get("warnings"):
+            return None
+        if not any(r["refType"] == "CHILD_OF" and r["spanID"] == root["spanID"]
+                   for r in child["references"]):
+            return None
+        return trace
+
+    trace = wait_for("Jaeger: полная трасса POST /notes и notes.create", complete_trace)
     records = [json.loads(line[1]) for stream in logs for line in stream["values"]]
     if not any(record["trace_id"] == trace_id and record["method"] == "POST" and
                record["route"] == "/notes" and record["status"] == 201 for record in records):

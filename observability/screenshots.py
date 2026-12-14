@@ -42,6 +42,7 @@ def main():
         session = "/session/" + result["sessionId"]
         trace_id = (OUT / "trace-id.txt").read_text().strip()
         capture(session, "grafana", GRAFANA + "/d/notes-overview/notes-api?from=now-1m&to=now&kiosk", "Запросы к /notes")
+        driver(session + "/window/rect", {"width": 1360, "height": 610})
         capture(session, "jaeger", JAEGER + "/trace/" + trace_id, "notes-api")
     finally:
         process.terminate()

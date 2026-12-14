@@ -3,6 +3,8 @@ set -euo pipefail
 fail() { echo "$1" >&2; exit 1; }
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?Отсутствует SHA коммита}" ]] || fail "Другой коммит в рабочей папке"
 [[ -f "$HOME/.ssh/dokku_ed25519" && -f "$HOME/.ssh/dokku_known_hosts" ]] || fail "Проверьте настройку SSH на ВМ"
+chmod 700 "$HOME/.ssh"
+chmod 600 "$HOME/.ssh/dokku_ed25519"
 ssh_cmd=(ssh -F /dev/null -i "$HOME/.ssh/dokku_ed25519" -o BatchMode=yes -o IdentitiesOnly=yes
   -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes
   -o "UserKnownHostsFile=$HOME/.ssh/dokku_known_hosts")

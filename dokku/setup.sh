@@ -38,6 +38,8 @@ sudo -u "$account" -H bash -eu <<'KEYS'
 umask 077
 mkdir -p "$HOME/.ssh"
 ssh-keygen -q -t ed25519 -N '' -C gh-runner -f "$HOME/.ssh/dokku_ed25519"
+chmod 700 "$HOME/.ssh"
+chmod 600 "$HOME/.ssh/dokku_ed25519"
 awk '{print "127.0.0.1", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub > "$HOME/.ssh/dokku_known_hosts"
 KEYS
 sudo -u "$account" -H bash -c 'cat "$HOME/.ssh/dokku_ed25519.pub"' | dokku ssh-keys:add gh-runner
